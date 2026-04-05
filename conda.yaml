@@ -1,0 +1,12 @@
+name: aml-env
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+    - scikit-learn==1.7.0
+    - joblib==1.5.1
+    - pandas==2.3.0
+    - numpy==2.2.6
+    - azureml-inference-server-http

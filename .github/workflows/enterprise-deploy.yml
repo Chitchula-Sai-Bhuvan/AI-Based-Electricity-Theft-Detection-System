@@ -1,0 +1,73 @@
+name: Enterprise Grid-OS CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'infrastructure/**'
+      - 'function_app/**'
+  workflow_dispatch:
+    inputs:
+      costProfile:
+        description: 'Cost Profile (student or production)'
+        required: true
+        default: 'production'
+
+env:
+  AZURE_RESOURCE_GROUP: 'rg-grid-enterprise'
+  AZURE_REGION: 'eastus2'
+
+jobs:
+  validate-and-deploy-iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Azure Login
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Create Resource Group
+        uses: azure/CLI@v1
+        with:
+          azcliversion: 2.30.0
+          inlineScript: |
+            az group create --name ${{ env.AZURE_RESOURCE_GROUP }} --location ${{ env.AZURE_REGION }}
+
+      - name: Deploy Bicep
+        id: deploy
+        uses: azure/arm-deploy@v1
+        with:
+          resourceGroupName: ${{ env.AZURE_RESOURCE_GROUP }}
+          template: ./infrastructure/main.bicep
+          parameters: costProfile=${{ github.event.inputs.costProfile || 'production' }}
+          
+      - name: Set Function App Name Output
+        run: echo "FUNCTION_APP_NAME=${{ steps.deploy.outputs.functionAppName }}" >> $GITHUB_ENV
+
+  deploy-azure-function:
+    needs: validate-and-deploy-iac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+          
+      - name: Install dependencies
+        run: pip install -r function_app/requirements.txt --target=".python_packages/lib/site-packages"
+        
+      - name: Azure Login
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy Function App
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNCTION_APP_NAME }}
+          package: './function_app'

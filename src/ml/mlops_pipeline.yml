@@ -1,0 +1,47 @@
+# src/ml/mlops_pipeline.yml
+$schema: https://azuremlschemas.azureedge.net/latest/pipelineJob.schema.json
+type: pipeline
+description: "Grid-OS Enterprise MLOps: Automated LSTM Retraining"
+display_name: grid-os-continuous-retraining
+experiment_name: grid-os-enterprise-mlops
+
+settings:
+  default_compute: azureml:cpu-cluster
+  continue_on_step_failure: false
+
+inputs:
+  training_data:
+    type: uri_folder
+    path: azureml://datastores/workspaceblobstore/paths/grid-os/processed-data/
+
+jobs:
+  prep_data:
+    type: command
+    component: file:./components/prep_data.yml
+    inputs:
+      raw_data: ${{parent.inputs.training_data}}
+    outputs:
+      cleaned_data:
+        type: uri_folder
+
+  train_hybrid_model:
+    type: command
+    environment: azureml:TensorFlow-2.10-Py39-CPU:1
+    command: >-
+      python train_advanced.py 
+      --input ${{inputs.clean_data}}/processed.csv 
+      --epochs 20
+    code: .
+    inputs:
+      clean_data: ${{parent.jobs.prep_data.outputs.cleaned_data}}
+    outputs:
+      model_artifacts:
+        type: uri_folder
+
+  register_model:
+    type: command
+    environment: azureml:AzureML-Minimal:1
+    command: >-
+      az ml model create --name grid-os-hybrid-lstm --version 1 --path ${{inputs.artifacts}}
+    inputs:
+      artifacts: ${{parent.jobs.train_hybrid_model.outputs.model_artifacts}}

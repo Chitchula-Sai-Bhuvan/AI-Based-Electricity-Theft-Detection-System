@@ -1,0 +1,12 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net",
+    "IOTHUB_EVENTHUB_CONNECTION": "Endpoint=sb://...",
+    "AML_ENDPOINT_URI": "https://<endpoint-name>.<region>.inference.ml.azure.com/score",
+    "AML_API_KEY": "<endpoint-key>",
+    "SCORED_CONTAINER": "scored-data",
+    "ALERTS_CONTAINER": "alerts"
+  }
+}

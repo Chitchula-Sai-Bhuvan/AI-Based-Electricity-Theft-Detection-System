@@ -1,0 +1,54 @@
+-- src/stream_analytics/job_query.saql
+-- Azure Stream Analytics Query for Grid-OS Enterprise
+
+-- 1. Cold Path: Archive everything directly to ADLS Gen 2 (Raw Telemetry)
+SELECT
+    meter_id,
+    timestamp as EventEnqueuedUtcTime,
+    voltage,
+    current,
+    power_kwh,
+    pf,
+    is_theft,
+    anomaly_type
+INTO
+    [AdlsColdPathOutput]
+FROM
+    [IotHubInput] TIMESTAMP BY CAST(timestamp AS DATETIME)
+
+-- 2. Hot Path: Aggregate sliding windows and send to Azure Functions for ML Scoring
+-- Only send anomalous patterns or 1-minute aggregates to save Function App costs in Prod
+SELECT
+    meter_id,
+    MAX(timestamp) as WindowEndTime,
+    AVG(voltage) as avg_voltage,
+    MIN(voltage) as min_voltage,
+    AVG(current) as avg_current,
+    MIN(current) as min_current,
+    AVG(power_kwh) as avg_power,
+    MIN(pf) as min_pf,
+    CollectTop(1) OVER (ORDER BY is_theft DESC) as theft_flag_sample
+INTO
+    [FunctionAppHotPathScoring]
+FROM
+    [IotHubInput] TIMESTAMP BY CAST(timestamp AS DATETIME)
+GROUP BY
+    meter_id,
+    SlidingWindow(minute, 1)
+HAVING
+    -- Trigger hot-path ML inference if current drops unusually or theft flag is present
+    avg_current < 10.0 OR 
+    (theft_flag_sample[0].value.is_theft = true)
+
+-- 3. Live Dashboard Path: Push 10-second tumbling window aggregations directly to Power BI
+SELECT
+    System.Timestamp() AS WindowTime,
+    COUNT(meter_id) as active_meters,
+    AVG(power_kwh) as grid_total_load_kwh,
+    SUM(CASE WHEN is_theft = true THEN 1 ELSE 0 END) as suspected_thefts
+INTO
+    [PowerBiLiveDashboard]
+FROM
+    [IotHubInput] TIMESTAMP BY CAST(timestamp AS DATETIME)
+GROUP BY
+    TumblingWindow(second, 10)

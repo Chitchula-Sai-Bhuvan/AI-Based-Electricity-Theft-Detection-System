@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grid-OS 4.0 — AI Electricity Theft Detection | Enterprise Control Center</title>
+<meta name="description" content="Real-time AI-based electricity theft detection system powered by Azure IoT Hub, Stream Analytics, and Isolation Forest ML models.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg: #06080f;
+    --bg2: #0d1117;
+    --bg3: #161b22;
+    --bg4: #1c2333;
+    --border: #21262d;
+    --blue: #58a6ff;
+    --cyan: #39d2c0;
+    --green: #3fb950;
+    --red: #f85149;
+    --amber: #d29922;
+    --purple: #bc8cff;
+    --text: #e6edf3;
+    --text2: #8b949e;
+    --text3: #484f58;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); overflow-x:hidden; }
+
+/* Header */
+.header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 28px;
+    background:var(--bg2);
+    border-bottom:1px solid var(--border);
+}
+.header-left { display:flex; align-items:center; gap:14px; }
+.logo {
+    font-size:22px; font-weight:800;
+    background:linear-gradient(135deg, var(--cyan), var(--blue));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.logo-sub { font-size:11px; color:var(--text3); letter-spacing:2px; text-transform:uppercase; }
+.header-right { display:flex; align-items:center; gap:16px; }
+.live-dot {
+    width:8px; height:8px; border-radius:50%; background:var(--green);
+    box-shadow:0 0 8px var(--green);
+    animation:blink 1.5s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+.live-text { font-size:12px; color:var(--green); font-weight:600; letter-spacing:1px; }
+.clock { font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text2); }
+.azure-badge {
+    font-size:10px; font-weight:600; padding:4px 12px; border-radius:12px;
+    background:rgba(88,166,255,0.12); color:var(--blue); letter-spacing:1px;
+    border:1px solid rgba(88,166,255,0.2);
+}
+
+/* Stats Bar */
+.stats-bar {
+    display:grid; grid-template-columns:repeat(6,1fr); gap:1px;
+    background:var(--border); margin:0;
+}
+.stat-card {
+    background:var(--bg2); padding:18px 20px; text-align:center;
+    transition: background 0.3s;
+}
+.stat-card:hover { background:var(--bg3); }
+.stat-value {
+    font-size:28px; font-weight:800;
+    font-family:'JetBrains Mono',monospace;
+}
+.stat-value.blue { color:var(--blue); }
+.stat-value.green { color:var(--green); }
+.stat-value.red { color:var(--red); }
+.stat-value.cyan { color:var(--cyan); }
+.stat-value.amber { color:var(--amber); }
+.stat-value.purple { color:var(--purple); }
+.stat-label { font-size:10px; color:var(--text3); margin-top:4px; letter-spacing:1.5px; text-transform:uppercase; }
+
+/* Main Grid */
+.main {
+    display:grid;
+    grid-template-columns:1fr 380px;
+    gap:1px;
+    background:var(--border);
+    height:calc(100vh - 130px);
+}
+
+/* Feed */
+.panel {
+    background:var(--bg2);
+    display:flex; flex-direction:column;
+    overflow:hidden;
+}
+.panel-header {
+    padding:14px 20px;
+    border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+    flex-shrink:0;
+}
+.panel-title { font-size:13px; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+.panel-badge {
+    font-size:10px; font-weight:700; padding:3px 10px; border-radius:10px;
+    letter-spacing:1px;
+}
+.badge-green { background:rgba(63,185,80,0.15); color:var(--green); }
+.badge-red { background:rgba(248,81,73,0.15); color:var(--red); }
+
+.feed { flex:1; overflow-y:auto; padding:4px 0; }
+.feed::-webkit-scrollbar { width:4px; }
+.feed::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+
+.feed-item {
+    display:grid;
+    grid-template-columns:90px 1fr 70px 70px 70px 90px;
+    align-items:center;
+    padding:8px 20px;
+    border-bottom:1px solid rgba(33,38,45,0.5);
+    font-size:12px;
+    font-family:'JetBrains Mono',monospace;
+    transition:background 0.2s;
+    animation: fadeIn 0.3s ease-out;
+}
+@keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+.feed-item:hover { background:var(--bg3); }
+.feed-item.theft { background:rgba(248,81,73,0.06); border-left:3px solid var(--red); }
+.feed-item.normal { border-left:3px solid transparent; }
+
+.meter-id { color:var(--blue); font-weight:500; }
+.timestamp { color:var(--text3); font-size:11px; }
+.val { text-align:right; }
+.val.ok { color:var(--green); }
+.val.warn { color:var(--red); }
+.anomaly-tag {
+    font-size:10px; font-weight:700; padding:2px 8px; border-radius:4px;
+    text-align:center;
+}
+.tag-theft { background:rgba(248,81,73,0.2); color:var(--red); }
+.tag-ok { background:rgba(63,185,80,0.1); color:var(--text3); }
+
+/* Alerts Panel */
+.alert-item {
+    padding:12px 16px;
+    border-bottom:1px solid var(--border);
+    transition:background 0.2s;
+    animation: fadeIn 0.3s ease-out;
+}
+.alert-item:hover { background:var(--bg3); }
+.alert-header {
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;
+}
+.alert-type {
+    font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px;
+    background:rgba(248,81,73,0.2); color:var(--red);
+}
+.alert-time { font-size:10px; color:var(--text3); font-family:'JetBrains Mono',monospace; }
+.alert-details {
+    font-size:12px; color:var(--text2); font-family:'JetBrains Mono',monospace;
+}
+.alert-meter { color:var(--amber); font-weight:600; }
+
+/* Azure Services Bar */
+.services-bar {
+    display:flex; gap:0; border-top:1px solid var(--border);
+    background:var(--bg2); flex-shrink:0;
+}
+.service-item {
+    flex:1; padding:10px 12px; text-align:center;
+    border-right:1px solid var(--border);
+    font-size:10px;
+    transition: background 0.2s;
+}
+.service-item:last-child { border-right:none; }
+.service-item:hover { background:var(--bg3); }
+.service-dot {
+    width:6px; height:6px; border-radius:50%; display:inline-block; margin-right:4px;
+}
+.service-dot.on { background:var(--green); box-shadow:0 0 6px var(--green); }
+.service-dot.off { background:var(--amber); }
+.service-name { color:var(--text2); font-weight:600; }
+
+/* Architecture Info Banner */
+.arch-banner {
+    background: linear-gradient(135deg, rgba(57,210,192,0.05), rgba(88,166,255,0.05));
+    border-top:1px solid var(--border);
+    padding:8px 28px;
+    display:flex; align-items:center; justify-content:center; gap:24px;
+    font-size:10px; color:var(--text3); letter-spacing:0.5px;
+}
+.arch-item { display:flex; align-items:center; gap:6px; }
+.arch-dot { width:4px; height:4px; border-radius:50%; background:var(--cyan); }
+
+/* Responsive */
+@media (max-width:1200px) {
+    .main { grid-template-columns:1fr; height:auto; }
+    .stats-bar { grid-template-columns:repeat(3,1fr); }
+    .panel { min-height:400px; }
+}
+@media (max-width:600px) {
+    .stats-bar { grid-template-columns:repeat(2,1fr); }
+    .feed-item { grid-template-columns:70px 1fr 50px 50px 50px 70px; padding:6px 12px; font-size:10px; }
+    .header { padding:12px 16px; }
+    .arch-banner { flex-wrap:wrap; gap:12px; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+    <div class="header-left">
+        <div>
+            <div class="logo">⚡ GRID-OS 4.0</div>
+            <div class="logo-sub">Enterprise Control Center</div>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="azure-badge">☁ AZURE CLOUD</div>
+        <div class="live-dot"></div>
+        <div class="live-text">LIVE</div>
+        <div class="clock" id="clock">--:--:--</div>
+    </div>
+</div>
+
+<div class="stats-bar">
+    <div class="stat-card">
+        <div class="stat-value cyan" id="s-total">0</div>
+        <div class="stat-label">Total Events</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value green" id="s-normal">0</div>
+        <div class="stat-label">Normal</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value red" id="s-theft">0</div>
+        <div class="stat-label">Theft Detected</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value amber" id="s-rate">0%</div>
+        <div class="stat-label">Theft Rate</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value purple" id="s-meters">51</div>
+        <div class="stat-label">Active Meters</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value blue" id="s-latency">&lt;1s</div>
+        <div class="stat-label">Detection Latency</div>
+    </div>
+</div>
+
+<div class="main">
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">📡 Live Telemetry Feed</div>
+            <div class="panel-badge badge-green">STREAMING</div>
+        </div>
+        <div style="display:grid;grid-template-columns:90px 1fr 70px 70px 70px 90px;padding:6px 20px;font-size:10px;color:var(--text3);letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid var(--border);font-weight:600;">
+            <div>Meter</div><div>Time</div><div style="text-align:right">Voltage</div><div style="text-align:right">Current</div><div style="text-align:right">Power</div><div style="text-align:center">Status</div>
+        </div>
+        <div class="feed" id="feed"></div>
+        <div class="services-bar">
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">IoT Hub</span></div>
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">Stream Analytics</span></div>
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">Azure Functions</span></div>
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">ML Endpoint</span></div>
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">Cosmos DB</span></div>
+            <div class="service-item"><span class="service-dot on"></span><span class="service-name">Data Lake</span></div>
+        </div>
+    </div>
+
+    <div class="panel" style="border-left:1px solid var(--border);">
+        <div class="panel-header">
+            <div class="panel-title">🚨 Theft Alerts</div>
+            <div class="panel-badge badge-red" id="alert-count">0 ALERTS</div>
+        </div>
+        <div class="feed" id="alerts"></div>
+    </div>
+</div>
+
+<div class="arch-banner">
+    <div class="arch-item"><span class="arch-dot"></span>IoT Hub Ingestion</div>
+    <div class="arch-item">→</div>
+    <div class="arch-item"><span class="arch-dot"></span>Stream Analytics</div>
+    <div class="arch-item">→</div>
+    <div class="arch-item"><span class="arch-dot"></span>Azure Functions</div>
+    <div class="arch-item">→</div>
+    <div class="arch-item"><span class="arch-dot"></span>Isolation Forest ML</div>
+    <div class="arch-item">→</div>
+    <div class="arch-item"><span class="arch-dot"></span>Cosmos DB + Alerts</div>
+</div>
+
+<script>
+// ===== Clock =====
+function updateClock() {
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-IN', {hour12:false});
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ===== Simulated Data Engine =====
+const meterIds = [];
+for (let i = 1000; i <= 1050; i++) meterIds.push('meter-' + i);
+
+const anomalyTypes = ['BYPASS', 'SLOW_DRIFT', 'REVERSE_FLOW', 'ZERO_CURRENT', 'PF_ANOMALY'];
+const stats = { total: 0, normal: 0, thefts: 0 };
+const readings = [];
+const alerts = [];
+
+function rand(min, max) { return +(min + Math.random() * (max - min)).toFixed(2); }
+
+function generateReading() {
+    const meterId = meterIds[Math.floor(Math.random() * meterIds.length)];
+    const isTheft = Math.random() < 0.015;
+    const timestamp = new Date().toISOString();
+    let voltage, current, pf, power, anomalyType;
+
+    if (isTheft) {
+        const type = Math.floor(Math.random() * anomalyTypes.length);
+        anomalyType = anomalyTypes[type];
+        switch(type) {
+            case 0: voltage = rand(80, 160); current = rand(0.1, 1.5); pf = rand(0.2, 0.5); break;
+            case 1: voltage = rand(200, 225); current = rand(1.5, 4); pf = rand(0.55, 0.7); break;
+            case 2: voltage = rand(215, 240); current = rand(-2, -0.5); pf = rand(0.1, 0.4); break;
+            case 3: voltage = rand(225, 240); current = rand(0, 0.3); pf = rand(0.1, 0.3); break;
+            case 4: voltage = rand(220, 240); current = rand(5, 15); pf = rand(0.1, 0.35); break;
+        }
+    } else {
+        voltage = rand(220, 240);
+        current = rand(3, 15);
+        pf = rand(0.85, 0.99);
+        anomalyType = null;
+    }
+    power = +(voltage * current * pf / 1000).toFixed(2);
+
+    return { meter_id: meterId, timestamp, voltage, current, pf, power_kwh: Math.abs(power), is_theft: isTheft, anomaly_type: anomalyType };
+}
+
+function addReading() {
+    const r = generateReading();
+    stats.total++;
+    if (r.is_theft) {
+        stats.thefts++;
+        alerts.unshift(r);
+        if (alerts.length > 50) alerts.pop();
+    } else {
+        stats.normal++;
+    }
+    readings.unshift(r);
+    if (readings.length > 100) readings.pop();
+}
+
+function updateUI() {
+    document.getElementById('s-total').textContent = stats.total.toLocaleString();
+    document.getElementById('s-normal').textContent = stats.normal.toLocaleString();
+    document.getElementById('s-theft').textContent = stats.thefts.toLocaleString();
+    const rate = stats.total > 0 ? ((stats.thefts / stats.total) * 100).toFixed(1) : '0';
+    document.getElementById('s-rate').textContent = rate + '%';
+
+    const feed = document.getElementById('feed');
+    const display = readings.slice(0, 25);
+    feed.innerHTML = display.map(r => {
+        const cls = r.is_theft ? 'theft' : 'normal';
+        const vClass = r.voltage < 200 ? 'warn' : 'ok';
+        const iClass = r.current < 2 ? 'warn' : 'ok';
+        const tag = r.is_theft
+            ? `<span class="anomaly-tag tag-theft">${r.anomaly_type}</span>`
+            : `<span class="anomaly-tag tag-ok">Normal</span>`;
+        const time = r.timestamp.split('T')[1]?.substring(0,8) || '';
+        return `<div class="feed-item ${cls}">
+            <div class="meter-id">${r.meter_id}</div>
+            <div class="timestamp">${time}</div>
+            <div class="val ${vClass}">${r.voltage}V</div>
+            <div class="val ${iClass}">${r.current}A</div>
+            <div class="val ok">${r.power_kwh}kW</div>
+            <div>${tag}</div>
+        </div>`;
+    }).join('');
+
+    const alertsDiv = document.getElementById('alerts');
+    document.getElementById('alert-count').textContent = alerts.length + ' ALERTS';
+    alertsDiv.innerHTML = alerts.slice(0, 20).map(a => {
+        const time = a.timestamp.split('T')[1]?.substring(0,8) || '';
+        return `<div class="alert-item">
+            <div class="alert-header">
+                <span class="alert-type">⚠ ${a.anomaly_type}</span>
+                <span class="alert-time">${time}</span>
+            </div>
+            <div class="alert-details">
+                <span class="alert-meter">${a.meter_id}</span> — V:${a.voltage}V I:${a.current}A PF:${a.pf}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// Simulate real-time data stream
+setInterval(() => {
+    addReading();
+    updateUI();
+}, 800);
+
+// Initial burst of data
+for (let i = 0; i < 15; i++) addReading();
+updateUI();
+</script>
+</body>
+</html>

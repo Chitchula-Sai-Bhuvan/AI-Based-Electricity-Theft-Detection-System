@@ -1,0 +1,36 @@
+# Secrets
+.env
+.env.example
+
+# Virtual Environments
+.venv/
+.aml_venv/
+venv/
+env/
+
+# Binaries & Large Files
+bicep.exe
+deploy.zip
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Azure & IDE
+.azure/
+.vscode/
+.idea/
+.history/
+*.log
+
+# Data & Artifacts
+data/
+artifacts/
+test_output.txt
+DASHBOARD_CLOUD_LINK.txt
+
+# System
+.DS_Store
+Thumbs.db
