@@ -39,5 +39,12 @@ class TestNotifications(unittest.TestCase):
         except Exception as e:
             self.skipTest(f"Cosmos DB not reachable: {str(e)[:80]}")
 
+    def test_sms_alert_logic_without_configuration(self):
+        """Verify SMS alerting fails safely when ACS is not configured."""
+        if self.notifier.sms_connection_string:
+            self.skipTest("SMS configuration is present; this test covers the no-config fallback")
+
+        self.assertFalse(self.notifier.send_sms("test alert"))
+
 if __name__ == "__main__":
     unittest.main()

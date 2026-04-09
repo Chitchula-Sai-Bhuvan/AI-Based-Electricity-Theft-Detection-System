@@ -1,17 +1,25 @@
 import json
 import logging
 import os
-import random
 import asyncio
-import aiohttp
+import sys
+import urllib.error
+import urllib.request
 from datetime import datetime
 from typing import Any, Dict, List
 
 import azure.functions as func
 
+CURRENT_DIR = os.path.dirname(__file__)
+SRC_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "src"))
+if SRC_ROOT not in sys.path:
+    sys.path.insert(0, SRC_ROOT)
+
 # Use async clients for high scale
 from azure.storage.blob.aio import BlobServiceClient
 from azure.cosmos.aio import CosmosClient
+
+from core.detection import detect_bypass_anomaly
 
 AML_ENDPOINT_URI = os.getenv("AML_ENDPOINT_URI", "")
 AML_API_KEY = os.getenv("AML_API_KEY", "")
@@ -25,7 +33,7 @@ COSMOS_CONTAINER = os.getenv("COSMOS_CONTAINER_NAME", "Alerts")
 
 LOGIC_APP_DISCONNECT_URL = os.getenv("LOGIC_APP_DISCONNECT_URL", "")
 
-async def _post_to_aml(payload: Dict[str, Any], session: aiohttp.ClientSession) -> Dict[str, Any]:
+async def _post_to_aml(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Asynchronously calls the Azure ML managed endpoint."""
     try:
         if not AML_ENDPOINT_URI or not AML_API_KEY:
@@ -36,18 +44,24 @@ async def _post_to_aml(payload: Dict[str, Any], session: aiohttp.ClientSession) 
             "Content-Type": "application/json",
         }
 
-        async with session.post(AML_ENDPOINT_URI, headers=headers, json={"data": [payload]}, timeout=5) as response:
-            response.raise_for_status()
-            result = await response.json()
-            if isinstance(result, list) and result:
-                return result[0]
-            if isinstance(result, dict):
-                return result
-            return {"error": "Unexpected AML response"}
+        request_body = json.dumps({"data": [payload]}).encode("utf-8")
+        request = urllib.request.Request(AML_ENDPOINT_URI, data=request_body, headers=headers, method="POST")
+
+        def _call_endpoint() -> Dict[str, Any]:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                raw_result = response.read().decode("utf-8")
+                parsed_result = json.loads(raw_result)
+                if isinstance(parsed_result, list) and parsed_result:
+                    return parsed_result[0]
+                if isinstance(parsed_result, dict):
+                    return parsed_result
+                return {"error": "Unexpected AML response"}
+
+        return await asyncio.to_thread(_call_endpoint)
             
-    except Exception as e:
-        # Fallback to local heuristic heuristic if ML fails under load
-        is_anomaly = 1 if (payload.get('current', 10) < 5 and payload.get('voltage', 200) > 220) else 0
+    except Exception:
+        # Fallback to the shared heuristic if ML fails under load
+        is_anomaly = detect_bypass_anomaly(payload)
         return {
             "is_anomaly": is_anomaly,
             "anomaly_score": 0.99 if is_anomaly else 0.05,
@@ -76,14 +90,14 @@ async def _upload_json(container_name: str, file_name: str, payload: Dict[str, A
     except Exception as e:
         logging.error(f"Blob Storage Error: {e}")
 
-async def process_event(event: func.EventHubEvent, session: aiohttp.ClientSession) -> None:
+async def process_event(event: func.EventHubEvent) -> None:
     """Processes a single telemetry event concurrently."""
     try:
         body = event.get_body().decode("utf-8")
         payload = json.loads(body)
         
         # 1. Fast Scoring (Parallel)
-        prediction = await _post_to_aml(payload, session)
+        prediction = await _post_to_aml(payload)
         
         now = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
         doc = {
@@ -109,10 +123,8 @@ async def process_event(event: func.EventHubEvent, session: aiohttp.ClientSessio
 async def main(events: List[func.EventHubEvent]):
     """High-throughput async entry point for Azure Functions"""
     logging.info(f"Processing batch of {len(events)} events.")
-    
-    # Use a single connection pool session for the entire batch
-    async with aiohttp.ClientSession() as session:
-        tasks = [process_event(e, session) for e in events]
-        await asyncio.gather(*tasks)
+
+    tasks = [process_event(e) for e in events]
+    await asyncio.gather(*tasks)
         
     logging.info(f"Batch processing complete.")

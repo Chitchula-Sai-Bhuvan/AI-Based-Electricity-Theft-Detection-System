@@ -1,19 +1,17 @@
 import unittest
 import json
-from datetime import datetime
 import os
 import sys
 
 # Add src to path
 sys.path.append(os.path.join(os.getcwd(), 'src'))
 
+from core.detection import detect_bypass_anomaly
 from simulator.iot_simulator import generate_profiled_reading
 
 def detect_anomaly(reading):
     """Local heuristic helper for testing that mimics cloud fallback logic."""
-    if reading.get('current', 10) < 5.0 and reading.get('voltage', 200) > 220:
-        return 1
-    return 0
+    return detect_bypass_anomaly(reading)
 
 class TestCoreLogic(unittest.TestCase):
 

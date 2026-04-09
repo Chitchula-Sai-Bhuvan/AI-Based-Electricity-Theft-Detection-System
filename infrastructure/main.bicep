@@ -14,10 +14,10 @@ param uniqueSuffix string = uniqueString(resourceGroup().id, 'v3')
 ])
 param costProfile string = 'production'
 
-var iotHubSkuName = costProfile == 'production' ? 'S1' : 'B1'
-var iotHubSkuCapacity = costProfile == 'production' ? 1 : 1
+var iotHubSkuName = costProfile == 'production' ? 'S1' : 'F1'
+var iotHubSkuCapacity = 1
 var functionPlanSku = costProfile == 'production' ? 'EP1' : 'Y1' // Elastic Premium vs Consumption
-var cosmosDbTier = costProfile == 'production' ? 'Standard' : 'Free'
+var enableCosmosFreeTier = costProfile == 'production' ? false : true
 
 var storageAccountName = 'stadls${uniqueSuffix}'
 var iotHubName = 'iot-grid-hub-${uniqueSuffix}'
@@ -112,7 +112,7 @@ resource cosmosDb 'Microsoft.DocumentDB/databaseAccounts@2023-04-15' = {
         failoverPriority: 0
       }
     ]
-    enableFreeTier: false
+    enableFreeTier: enableCosmosFreeTier
   }
 }
 

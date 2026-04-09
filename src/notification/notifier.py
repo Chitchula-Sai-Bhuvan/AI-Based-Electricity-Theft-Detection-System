@@ -12,6 +12,9 @@ class Notifier:
         self.cosmos_connection = os.getenv("COSMOS_CONNECTION_STRING", "")
         self.db_name = os.getenv("COSMOS_DATABASE_NAME", "TheftDetectionDB")
         self.container_name = os.getenv("COSMOS_CONTAINER_NAME", "TelemetryHistory")
+        self.sms_connection_string = os.getenv("ACS_CONNECTION_STRING", "")
+        self.sms_from_number = os.getenv("ACS_FROM_PHONE_NUMBER", "")
+        self.sms_to_number = os.getenv("ACS_TO_PHONE_NUMBER", "")
 
         self.cosmos_client = None
 
@@ -44,6 +47,45 @@ class Notifier:
             return True
         except Exception as e:
             logging.error(f"Cosmos DB save failed for item {item.get('id')}: {e}")
+            return False
+
+    def send_sms(self, message: str) -> bool:
+        """Send an SMS alert when ACS is configured; otherwise fail gracefully."""
+        if not self.sms_connection_string:
+            logging.warning("SMS alerting not configured. Skipping notification.")
+            return False
+
+        if not self.sms_from_number or not self.sms_to_number:
+            logging.warning("SMS phone numbers are not configured. Skipping notification.")
+            return False
+
+        try:
+            from azure.communication.sms import SmsClient
+
+            sms_client = SmsClient.from_connection_string(self.sms_connection_string)
+
+            try:
+                result = sms_client.send(
+                    from_=self.sms_from_number,
+                    to=self.sms_to_number,
+                    message=message,
+                )
+            except TypeError:
+                result = sms_client.send(
+                    from_phone_number=self.sms_from_number,
+                    to=self.sms_to_number,
+                    message=message,
+                )
+
+            if hasattr(result, "successful"):
+                return bool(getattr(result, "successful"))
+
+            if isinstance(result, list):
+                return all(getattr(item, "successful", False) for item in result)
+
+            return True
+        except Exception as e:
+            logging.error(f"SMS send failed: {e}")
             return False
 
 if __name__ == "__main__":

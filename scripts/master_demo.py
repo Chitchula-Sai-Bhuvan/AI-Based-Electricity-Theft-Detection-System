@@ -14,6 +14,7 @@ sys.path.append(os.path.join(os.getcwd(), 'src'))
 try:
     from azure.iot.device import IoTHubDeviceClient
     from azure.storage.blob import BlobServiceClient
+    from core.detection import detect_bypass_anomaly
     from notification.notifier import Notifier
 except ImportError:
     print("ERROR: Missing required Azure libraries. Run: pip install -r requirements.txt")
@@ -93,8 +94,8 @@ async def main_loop(iot_conn, st_conn, offline=False):
         while True:
             # Generate Telemetry
             v = random.uniform(225, 238)
-            is_theft = random.random() < 0.5 # 3 alerts per 30 seconds at 5s interval (30/5 = 6 iterations; 3/6 = 0.5)
-            i = random.uniform(1.2, 3.5) if is_theft else random.uniform(12.0, 18.0)
+            should_be_theft = random.random() < 0.5 # 3 alerts per 30 seconds at 5s interval (30/5 = 6 iterations; 3/6 = 0.5)
+            i = random.uniform(1.2, 3.5) if should_be_theft else random.uniform(12.0, 18.0)
             p = (v * i * 0.95) / 1000.0
             
             data = {
@@ -103,8 +104,9 @@ async def main_loop(iot_conn, st_conn, offline=False):
                 "voltage": round(v, 2),
                 "current": round(i, 2),
                 "power_kwh": round(p, 3),
-                "is_theft": is_theft
             }
+            is_theft = detect_bypass_anomaly(data) == 1
+            data["is_theft"] = is_theft
 
             # 1. IoT Hub Reflection
             hub_status = "\033[93mMOCK\033[0m" if offline else "\033[91mOFF\033[0m"
